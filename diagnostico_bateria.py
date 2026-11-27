@@ -262,6 +262,14 @@ def compare_captures(before, after):
     stats_a, stats_b = before.get("estadisticas_bateria.txt", ""), after.get("estadisticas_bateria.txt", "")
     when_a, serial_a, battery_a = capture_meta(before)
     when_b, serial_b, battery_b = capture_meta(after)
+    try:
+        # Entre computadores, la hora del propio móvil es una referencia más
+        # consistente que los relojes de los dos sistemas anfitriones.
+        device_a = dt.datetime.fromisoformat(before["tiempo_dispositivo.txt"].strip())
+        device_b = dt.datetime.fromisoformat(after["tiempo_dispositivo.txt"].strip())
+        when_a, when_b = device_a, device_b
+    except (KeyError, ValueError):
+        pass
     if not when_a or not when_b or when_b <= when_a:
         raise ValueError("Las capturas necesitan informes con fechas válidas en orden cronológico")
     if not serial_a or not serial_b or serial_a != serial_b:

@@ -3,12 +3,16 @@
 
 import csv
 import importlib.util
+import io
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 import threading
 import uuid
+import zipfile
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -20,6 +24,14 @@ DATA = Path(os.environ.get("BATTERY_DATA", str(ROOT / "data"))).resolve()
 SCRIPT = Path(os.environ.get("BATTERY_SCRIPT", str(ROOT / "diagnostico_bateria.py"))).resolve()
 HOST = os.environ.get("BATTERY_HOST", "127.0.0.1")
 PORT = int(os.environ.get("BATTERY_PORT", "8080"))
+MAX_TRANSFER_BYTES = 40 * 1024 * 1024
+MAX_UNPACKED_BYTES = 80 * 1024 * 1024
+CAPTURE_FILES = set(diag_name for diag_name in (
+    "bateria.txt", "estadisticas_bateria.txt", "energia.txt", "reposo.txt",
+    "pantalla.txt", "temperatura.txt", "paquetes_uid.txt", "historial.txt",
+    "propiedades.txt", "ajustes.txt", "tiempo_dispositivo.txt",
+    "INFORME.md", "LINEA_TIEMPO.md", "LINEA_TIEMPO.csv",
+))
 
 
 def load_diagnostics():
@@ -51,6 +63,80 @@ def save_state(state):
         os.replace(temp, DATA / "ciclos.json")
     finally:
         temp.unlink(missing_ok=True)
+
+
+def export_start(state):
+    active = state.get("active")
+    if not active:
+        raise ValueError("No hay un ciclo inicial para exportar")
+    folder = (DATA / active["initial"]).resolve()
+    if folder.parent != DATA or not folder.is_dir():
+        raise ValueError("No se encuentra la captura inicial")
+    manifest = {"format": "voltio-inicio-v1", "active": active}
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+        archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False))
+        for file in sorted(folder.iterdir()):
+            if file.name in CAPTURE_FILES and file.is_file() and not file.is_symlink():
+                archive.write(file, f"capture/{file.name}")
+    if buffer.tell() > MAX_TRANSFER_BYTES:
+        raise ValueError("El archivo comprimido supera el límite de transferencia (40 MB)")
+    return buffer.getvalue()
+
+
+def import_start(blob, state):
+    if state.get("active"):
+        raise ValueError("Ya tienes un ciclo activo. Termínalo antes de importar otro")
+    if not blob or len(blob) > MAX_TRANSFER_BYTES:
+        raise ValueError("El archivo de transferencia está vacío o supera 40 MB")
+    try:
+        with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+            members = archive.infolist()
+            names = [item.filename for item in members]
+            if len(names) != len(set(names)) or len(names) > len(CAPTURE_FILES) + 1:
+                raise ValueError("El archivo contiene entradas duplicadas o inesperadas")
+            allowed = {"manifest.json"} | {f"capture/{name}" for name in CAPTURE_FILES}
+            required = {"manifest.json", "capture/INFORME.md", "capture/bateria.txt", "capture/estadisticas_bateria.txt"}
+            if not required.issubset(names) or not set(names).issubset(allowed):
+                raise ValueError("El archivo no corresponde a una captura inicial de Voltio")
+            if sum(item.file_size for item in members) > MAX_UNPACKED_BYTES or any(
+                item.file_size > MAX_TRANSFER_BYTES or item.is_dir() or stat.S_ISLNK(item.external_attr >> 16)
+                for item in members
+            ):
+                raise ValueError("El archivo contiene entradas demasiado grandes o no regulares")
+            manifest = json.loads(archive.read("manifest.json"))
+            active = manifest.get("active")
+            if manifest.get("format") != "voltio-inicio-v1" or not isinstance(active, dict):
+                raise ValueError("Formato de transferencia no compatible")
+            if not re.fullmatch(r"[a-f0-9]{32}", str(active.get("id", ""))) or not re.fullmatch(
+                r"[\w.:-]{1,128}", str(active.get("serial", ""))
+            ) or active["id"] in {item["id"] for item in state["completed"]}:
+                raise ValueError("Identificador de ciclo o dispositivo no válido")
+            if not isinstance(active.get("level"), int) or not 95 <= active["level"] <= 100:
+                raise ValueError("Nivel inicial no válido")
+            payloads = {item.filename.removeprefix("capture/"): archive.read(item.filename)
+                        for item in members if item.filename.startswith("capture/")}
+    except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError, KeyError) as exc:
+        raise ValueError("No se pudo leer el archivo de transferencia") from exc
+
+    folder = DATA / f"importado-{uuid.uuid4().hex}"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=False)
+    try:
+        for name, content in payloads.items():
+            target = folder / name
+            target.write_bytes(content)
+            target.chmod(0o600)
+        summary = capture_summary(folder.name)
+        if summary["serial"] != active["serial"] or summary["level"] != active["level"] or summary["time"] != active.get("started"):
+            raise ValueError("Los datos del archivo no coinciden con el ciclo declarado")
+        imported = {"id": active["id"], "serial": active["serial"], "initial": folder.name,
+                    "started": active["started"], "level": active["level"], "imported": True}
+        state["active"] = imported
+        save_state(state)
+    except Exception:
+        shutil.rmtree(folder)
+        raise
+    return imported
 
 
 def phone_status():
@@ -198,6 +284,25 @@ class Application:
             threading.Thread(target=self._execute, args=(action, job_id, phone["serial"]), daemon=True).start()
             return self.job.copy()
 
+    def transfer_in(self, blob):
+        with self.lock:
+            if self.job and self.job["state"] == "running":
+                raise ValueError("Espera a que termine el diagnóstico actual")
+            imported = import_start(blob, read_state())
+            self.job = None
+            return imported
+
+    def discard_active(self):
+        with self.lock:
+            if self.job and self.job["state"] == "running":
+                raise ValueError("Espera a que termine el diagnóstico actual")
+            state = read_state()
+            if not state["active"]:
+                raise ValueError("No hay un ciclo activo")
+            state["active"] = None
+            save_state(state)
+            self.job = None
+
     def _execute(self, action, job_id, serial):
         try:
             result = subprocess.run(["python3", str(SCRIPT), "--serial", serial,
@@ -264,6 +369,17 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/status":
                 return self.respond(200, APP.overview())
+            if path == "/api/cycles/active/export":
+                with APP.lock:
+                    archive = export_start(read_state())
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", "attachment; filename=voltio-inicio.zip")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Length", str(len(archive)))
+                self.end_headers()
+                return self.wfile.write(archive)
             if path.startswith("/api/cycles/"):
                 suffix = path.removeprefix("/api/cycles/")
                 cycle_id, _, resource = suffix.partition("/")
@@ -296,18 +412,29 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return self.wfile.write(content)
             self.respond(404, {"error": "Página no encontrada"})
-        except (OSError, ValueError, RuntimeError, KeyError) as exc:
+        except ValueError as exc:
+            self.respond(400, {"error": str(exc)})
+        except (OSError, RuntimeError, KeyError) as exc:
             self.respond(500, {"error": str(exc)})
 
     def do_POST(self):
         path = urlparse(self.path).path
-        if path not in ("/api/cycles/start", "/api/cycles/finish"):
+        if path not in ("/api/cycles/start", "/api/cycles/finish", "/api/cycles/import", "/api/cycles/discard"):
             return self.respond(404, {"error": "Operación no encontrada"})
         if self.headers.get("X-Voltio-Request") != "local":
             return self.respond(403, {"error": "Solicitud no autorizada"})
-        if int(self.headers.get("Content-Length", "0")) > 1024:
+        limit = MAX_TRANSFER_BYTES if path.endswith("/import") else 1024
+        size = int(self.headers.get("Content-Length", "0"))
+        if size > limit:
             return self.respond(413, {"error": "Solicitud demasiado grande"})
         try:
+            if path.endswith("/import"):
+                if self.headers.get("Content-Type", "").split(";")[0] != "application/zip":
+                    raise ValueError("Selecciona un archivo ZIP de inicio exportado por Voltio")
+                return self.respond(200, APP.transfer_in(self.rfile.read(size)))
+            if path.endswith("/discard"):
+                APP.discard_active()
+                return self.respond(200, {"message": "Ciclo activo retirado de este computador"})
             job = APP.launch(path.rsplit("/", 1)[1])
             self.respond(202, job)
         except (OSError, ValueError, RuntimeError) as exc:

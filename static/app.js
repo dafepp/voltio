@@ -37,6 +37,9 @@ function renderStatus(data) {
   const busy = job?.state === 'running';
   $('start-button').disabled = busy || !!active || !connected || phone.level == null || phone.level < 95;
   $('finish-button').disabled = busy || !active || !connected || phone.level == null || phone.level < 10 || phone.level > 25 || phone.serial !== active.serial;
+  $('export-button').classList.toggle('hidden', !active || busy);
+  $('import-label').classList.toggle('hidden', !!active || busy);
+  $('discard-button').classList.toggle('hidden', !active || busy);
   if (busy) notice('Tomando la captura y procesando el historial. Puede tardar cerca de un minuto…', 'loading');
   else if (job?.state === 'error' && job.id !== lastJob) { notice(job.message, 'error'); lastJob = job.id; }
   else if (job?.state === 'done' && job.id !== lastJob) { notice(job.action === 'start' ? 'Captura inicial guardada. Retira el cable y usa el teléfono normalmente.' : 'Ciclo completado. Ya puedes explorar los resultados.', ''); lastJob = job.id; selectedCycle = job.cycleId; }
@@ -140,7 +143,30 @@ async function run(action) {
   } catch (error) { notice(error.message, 'error'); }
 }
 
+async function importStart(file) {
+  if (!file) return;
+  try {
+    if (file.size > 40 * 1024 * 1024) throw new Error('El archivo supera el máximo de 40 MB.');
+    notice('Importando el ciclo inicial…', 'loading');
+    const result = await request('/api/cycles/import', {method:'POST', headers:{'X-Voltio-Request':'local','Content-Type':'application/zip'}, body:file});
+    notice(`Inicio al ${result.level}% importado. Conecta el mismo teléfono al 15–20% y pulsa registrar final.`, '');
+    refresh();
+  } catch (error) { notice(error.message, 'error'); }
+  finally { $('import-file').value = ''; }
+}
+
+async function discardStart() {
+  if (!confirm('¿Descartar el ciclo activo de esta PC? Las capturas originales seguirán guardadas.')) return;
+  try {
+    await request('/api/cycles/discard', {method:'POST'});
+    notice('Ciclo retirado de esta PC. Puedes seguirlo en la otra si ya importaste el ZIP.', '');
+    refresh();
+  } catch (error) { notice(error.message, 'error'); }
+}
+
 $('start-button').addEventListener('click', () => run('start'));
 $('finish-button').addEventListener('click', () => run('finish'));
+$('import-file').addEventListener('change', (event) => importStart(event.target.files[0]));
+$('discard-button').addEventListener('click', discardStart);
 refresh();
 setInterval(refresh, 12000);

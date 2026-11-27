@@ -1,7 +1,9 @@
+import io
 import json
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -80,6 +82,33 @@ class ServerTest(unittest.TestCase):
         self.assertIsNone(state["active"])
         self.assertEqual(len(state["completed"]), 1)
         self.assertEqual(state["completed"][0]["summary"]["offRate"], 6.0)
+
+    def test_transfer_initial_capture_to_second_computer(self):
+        fixture(self.data / "one", "2026-11-27 08:00:00 -0500", 100, 0, 0, 0, 0, 10)
+        active = {"id": "a" * 32, "serial": "ABC", "initial": "one",
+                  "started": "2026-11-27T08:00:00-05:00", "level": 100}
+        archive = server.export_start({"active": active, "completed": []})
+        with tempfile.TemporaryDirectory() as home:
+            with patch.object(server, "DATA", Path(home)):
+                imported = server.import_start(archive, {"active": None, "completed": []})
+                self.assertEqual(imported["id"], active["id"])
+                self.assertTrue(imported["imported"])
+                self.assertEqual(server.capture_summary(imported["initial"])["level"], 100)
+                self.assertEqual(server.read_state()["active"], imported)
+                with self.assertRaisesRegex(ValueError, "ciclo activo"):
+                    server.import_start(archive, server.read_state())
+
+    def test_transfer_rejects_unexpected_paths_and_does_not_change_state(self):
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w") as archive:
+            archive.writestr("manifest.json", "{}")
+            archive.writestr("capture/../ciclos.json", "{}")
+            archive.writestr("capture/INFORME.md", "x")
+            archive.writestr("capture/bateria.txt", "x")
+            archive.writestr("capture/estadisticas_bateria.txt", "x")
+        with self.assertRaisesRegex(ValueError, "no corresponde"):
+            server.import_start(stream.getvalue(), {"active": None, "completed": []})
+        self.assertIsNone(server.read_state()["active"])
 
 
 if __name__ == "__main__":

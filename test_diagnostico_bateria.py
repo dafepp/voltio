@@ -59,6 +59,13 @@ class ComparisonTest(unittest.TestCase):
         self.assertIn("reinició batterystats al desconectar", report)
         self.assertIn("Pantalla encendida: 0 h 45 min", report)
 
+    def test_different_computer_clocks_use_phone_time(self):
+        self.begin["INFORME.md"] = self.begin["INFORME.md"].replace("10:00:00", "18:00:00")
+        self.begin["tiempo_dispositivo.txt"] = "2026-11-27T10:00:00-0500\n"
+        self.end["tiempo_dispositivo.txt"] = "2026-11-27T12:00:00-0500\n"
+        report = compare_captures(self.begin, self.end)
+        self.assertIn("100 % → 80 %", report)
+
     def test_partial_charge_rejected(self):
         self.end["bateria.txt"] = "level: 102\nstatus: 3\n"
         with self.assertRaisesRegex(ValueError, "menor"):

@@ -46,6 +46,14 @@ Abre **http://127.0.0.1:8080**. En Windows también puedes usar `py -3 server.py
 2. Usa el móvil normalmente, sin recargas intermedias. Apunta cualquier caída inusual.
 3. Al 15–20 %, conecta brevemente por ADB y pulsa **Registrar final y comparar** antes de volver a cargar. Podrás consultar los ciclos guardados y comparar tendencias.
 
+### Si el inicio y el final son en computadores distintos
+
+1. En el PC del trabajo, después de **Iniciar diagnóstico** al 100 %, pulsa **Exportar inicio**. Guarda el archivo `voltio-inicio.zip`.
+2. Lleva ese ZIP al PC de casa por el medio que prefieras (memoria USB o tu almacenamiento privado). En su panel, pulsa **Importar inicio** y selecciona el archivo. El ciclo aparecerá como activo sin necesidad de volver a estar al 100 %.
+3. Cuando el **mismo teléfono** alcance el 15–20 %, conéctalo al PC de casa y pulsa **Registrar final y comparar**. El informe y el ciclo completo quedan guardados en casa.
+
+El ZIP contiene el historial y detalles de uso del teléfono: mantenlo privado y elimínalo del medio de transferencia cuando ya no lo necesites. El ciclo original seguirá apareciendo activo en el PC del trabajo; puedes pulsar **Descartar ciclo de esta PC** allí después de importarlo en casa. Esto transfiere el inicio una vez, **no sincroniza automáticamente ambos historiales**. Para una sincronización continua necesitarías compartir la carpeta `data/` mediante una herramienta como Syncthing, evitando ejecutar diagnósticos simultáneos en las dos PC.
+
 Android puede reiniciar `batterystats` al desconectar después del 100 %. El comparador lo detecta si ocurre dentro de 30 minutos de la primera captura y utiliza los contadores posteriores, indicándolo en el informe. Si ocurre mucho después, rechaza el ciclo en vez de inventar resultados.
 
 Cada captura genera `INFORME.md`, `LINEA_TIEMPO.md`, `LINEA_TIEMPO.csv` y registros originales. La segunda genera `COMPARACION.md`. Los registros pueden contener detalles privados de uso y nombres de aplicaciones. Las cifras por aplicación son estimaciones; la gráfica de autonomía **no mide directamente la capacidad física de la batería**.
