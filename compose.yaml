@@ -1,0 +1,13 @@
+services:
+  voltio:
+    build: .
+    network_mode: host
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    environment:
+      BATTERY_HOST: 127.0.0.1
+      BATTERY_PORT: 8080
+      BATTERY_DATA: /data
+      BATTERY_SCRIPT: /app/diagnostico_bateria.py
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

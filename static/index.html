@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101716">
+  <title>Voltio · Diagnóstico de batería</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/trend.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a href="/" class="brand" aria-label="Voltio, inicio"><span class="brand-icon">◉</span><span>voltio<span class="brand-dot">.</span></span></a>
+      <div class="sidebar-section">ESPACIO DE TRABAJO</div>
+      <a class="nav-item active" href="#inicio"><span>▦</span> Resumen</a>
+      <a class="nav-item" href="#ciclos"><span>◷</span> Historial de ciclos</a>
+      <a class="nav-item" href="#guia"><span>◇</span> Cómo funciona</a>
+      <div class="sidebar-bottom"><span class="small-pulse"></span> Diagnóstico local y privado<br><small>Los datos permanecen en tu equipo.</small></div>
+    </aside>
+    <main id="inicio" class="content">
+      <header class="topbar"><div><div class="eyebrow">PANEL DE DIAGNÓSTICO</div><h1>Entiende tu batería<span class="accent">.</span></h1></div><div id="connection-pill" class="connection-pill"><span class="indicator"></span> Comprobando ADB…</div></header>
+
+      <section class="hero card">
+        <div class="hero-copy"><span class="hero-kicker">UN CICLO A LA VEZ</span><h2>Descubre a dónde se va<br><em>cada porcentaje.</em></h2><p>Conecta tu Android y compara el consumo real entre una carga completa y el 15–20 %. Sin adivinar, sin modificar el teléfono.</p><a href="#guia" class="text-link">Ver cómo funciona <span>↗</span></a></div>
+        <div class="hero-visual" aria-hidden="true"><div class="orbit orbit-outer"></div><div class="orbit orbit-inner"></div><div class="battery-art"><div class="battery-art-cap"></div><div class="battery-art-fill"><span>ϟ</span></div></div><div class="floating-tag top">100% <span>INICIO</span></div><div class="floating-tag bottom">20% <span>FINAL</span></div></div>
+      </section>
+
+      <section class="section-head"><div><div class="eyebrow">EMPECEMOS</div><h2>Tu ciclo actual</h2></div><span id="stage-label" class="stage-label">Preparando…</span></section>
+      <div class="workflow-grid">
+        <div class="card workflow-card"><div class="card-top"><div class="step-icon">01</div><span id="step-one-tag" class="step-tag">PENDIENTE</span></div><h3>Carga y registra</h3><p>Carga al <strong>100 %</strong>. Conecta el móvil por ADB unos instantes y guarda la primera fotografía de la batería.</p><div class="device-box"><div class="device-icon">▯</div><div><span class="field-label">DISPOSITIVO</span><strong id="device-name">Buscando teléfono…</strong><small id="device-detail">Verificando conexión</small></div><span id="battery-level" class="level-chip">—</span></div><button id="start-button" class="button button-primary" disabled>Iniciar diagnóstico <span>→</span></button></div>
+        <div class="card workflow-card"><div class="card-top"><div class="step-icon violet">02</div><span id="step-two-tag" class="step-tag">DESPUÉS</span></div><h3>Úsalo normalmente</h3><p>Desconéctalo y continúa tu día. <strong>No hagas recargas intermedias.</strong> Vuelve cuando marque entre 15 y 20 %.</p><div id="active-summary" class="waiting-box"><span class="waiting-mark">◷</span><div><strong>Esperando el primer registro</strong><small>Aquí aparecerá la fecha y el nivel inicial.</small></div></div><button id="finish-button" class="button button-secondary" disabled>Registrar final y comparar <span>→</span></button></div>
+      </div>
+      <div id="notice" class="notice" role="status" aria-live="polite"></div>
+
+      <section id="results" class="results hidden" aria-live="polite">
+        <div class="section-head"><div><div class="eyebrow">TU ÚLTIMO CICLO</div><h2>Lo que pasó realmente</h2></div><span id="result-range" class="muted"></span></div>
+        <div class="metric-grid"><div class="card metric"><span>DESCARGA TOTAL</span><strong id="metric-drop">—</strong><small>puntos porcentuales</small></div><div class="card metric"><span>PANTALLA ENCENDIDA</span><strong id="metric-on">—</strong><small>tiempo de uso</small></div><div class="card metric"><span>CON PANTALLA APAGADA</span><strong id="metric-off">—</strong><small>puntos perdidos por hora</small></div><div class="card metric"><span>SIN COBERTURA</span><strong id="metric-signal">—</strong><small>durante el ciclo</small></div></div>
+        <div class="analysis-grid"><div class="card chart-card"><div class="card-heading"><div><span class="eyebrow">EVOLUCIÓN</span><h3>La historia de tu carga</h3></div><span class="legend"><i></i> Batería restante</span></div><div id="chart" class="chart"></div><p class="chart-caption">Cada punto es un cambio de porcentaje registrado por Android. Pasa el cursor o toca un punto para ver la hora.</p></div><div class="card insights-card"><span class="eyebrow">QUÉ REVISAR</span><h3>Hallazgos y próximos pasos</h3><div id="recommendations"></div></div></div>
+        <div class="card apps-card"><div class="card-heading"><div><span class="eyebrow">SEGUNDO PLANO</span><h3>Actividad con pantalla apagada</h3></div><span class="muted">Estimación de Android · mAh</span></div><div id="app-bars"></div><div class="report-links"><a id="report-link" target="_blank" rel="noopener">Ver informe completo ↗</a><a id="timeline-link" download="linea-tiempo.csv">Descargar línea de tiempo ↓</a></div></div>
+      </section>
+
+      <section id="ciclos" class="history-section"><div class="section-head"><div><div class="eyebrow">PERSPECTIVA A LARGO PLAZO</div><h2>Historial de ciclos</h2></div><span id="cycle-count" class="muted">0 ciclos</span></div><div id="history-list" class="history-list"><div class="card empty-state">Todavía no hay ciclos completos. Tu primera medición aparecerá aquí.</div></div><div id="trends" class="card trends hidden"><div class="card-heading"><div><span class="eyebrow">COMPARAR MEDICIONES</span><h3>¿Está cambiando la autonomía?</h3></div><span class="muted">Ciclos recientes</span></div><div id="trend-bars"></div><p class="chart-caption">Compara ciclos de uso parecido. Esto muestra autonomía observada, no un porcentaje clínico de salud de la batería.</p></div></section>
+
+      <section id="guia" class="guide card"><div><span class="eyebrow">EN TRES PASOS</span><h2>Una medición que sí sirve.</h2><p>Comparar horas de pantalla entre personas puede engañar: cobertura, brillo y uso cambian el resultado. Medir tu propio ciclo aporta respuestas.</p></div><div class="guide-steps"><div><span>01</span><p><strong>100 % y primera captura.</strong> Activa depuración USB, autoriza este ordenador y pulsa iniciar. Al terminar, retira el cable.</p></div><div><span>02</span><p><strong>Uso normal sin recargas.</strong> Haz tu vida habitual. Si notas una caída rápida, anota qué estabas haciendo.</p></div><div><span>03</span><p><strong>15–20 % y segunda captura.</strong> Conecta brevemente por ADB y pulsa finalizar. El panel compara consumo y guarda el ciclo.</p></div></div></section>
+      <footer>VOLTIO · Tu información se guarda localmente. Las cifras por aplicación son estimaciones de Android.</footer>
+    </main>
+  </div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
