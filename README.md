@@ -13,12 +13,14 @@ Los datos de cada computador quedan en `data/` dentro de su propia copia del pro
 ## Instalación en otro computador
 
 ```bash
-git clone <URL_DEL_REPOSITORIO>
-cd bateria-dashboard
+git clone https://github.com/dafepp/voltio.git
+cd voltio
 adb devices -l
 ```
 
 El comando `adb devices -l` debe mostrar el teléfono como `device`, no `unauthorized`. Desbloquéalo y acepta la huella RSA cuando aparezca el aviso. Si no hay teléfono conectado, el panel también mostrará cómo continuar.
+
+Para **subir cambios** desde otro computador, genera en ese equipo una clave SSH propia y agrégala en GitHub a `dafepp/voltio` como *Deploy key* con **Allow write access**. Configura un alias `github-voltio` en su `~/.ssh/config` que apunte a `github.com` y a esa clave, y cambia el remoto de ese clon con `git remote set-url origin git@github-voltio:dafepp/voltio.git`. Este alias no modifica la configuración de Bitbucket ni otras claves de GitHub.
 
 ### Docker Compose en Linux
 
